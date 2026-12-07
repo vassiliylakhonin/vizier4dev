@@ -1,16 +1,18 @@
 # Vizier4Dev
 
-**Trace reporting figures to sources, review partner returns, and prepare donor handover exports.**
+**Check quarterly grant reports before handing them over to a donor.**
+
+[**Open the browser demo**](https://vizier4dev.pages.dev/) · [**Try the fictional programme file**](#load-your-own-period) · [**Read the file format**](docs/programme-file.md)
+
+Vizier4Dev is a bilingual **English / Russian** browser prototype for grant-funded consortia. Trace figures to source references, check indicator and cost rules, review partner returns, and export a handover for human review.
+
+> **Fictional example:** The [Rural Water Points file](examples/rural-water-points.json) includes a **€21,400** pump order. Its grant rules require a comparison of offers for procurement above **€8,000**, but this line lists only an invoice. The check flags the missing evidence for review; it does not certify eligibility.
 
 [![Demo](https://img.shields.io/badge/Demo-Open_in_browser-blue.svg)](https://vizier4dev.pages.dev/)
 [![CI](https://github.com/vassiliylakhonin/vizier4dev/actions/workflows/ci.yml/badge.svg)](https://github.com/vassiliylakhonin/vizier4dev/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A bilingual **English / Russian** browser prototype for quarterly reporting in grant-funded consortia. Explore indicator aggregation, cost rules, source references, and review gates in one local workflow. **No installation, account, or backend required.**
-
-Status: working demo on fictional data, with no backend, accounts, customers, or pilot. Donor handover prepares exports; it submits nothing.
-
-[Open the demo](https://vizier4dev.pages.dev/) · [Quick start](#quick-start) · [Load your own period](#load-your-own-period) · [Programme-file contract](docs/programme-file.md)
+**No installation, account, or backend.** The working period stays in the browser; export creates files and sends nothing to a donor. This is a prototype, not a production reporting system. It has no customers or pilot. Use fictional data in the demo.
 
 ## Quick start
 
