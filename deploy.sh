@@ -9,6 +9,7 @@ set -eu
 cd "$(dirname "$0")"
 
 python3 scripts/check_static.py
+node --test scripts/check_reporting.mjs
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

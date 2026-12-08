@@ -95,9 +95,10 @@ This project does not:
 
 ```bash
 python3 scripts/check_static.py
+node --test scripts/check_reporting.mjs
 ```
 
-CI checks both pages, local links, the bilingual contract, absence of network APIs and external scripts, and response headers.
+CI checks both pages, local links, the bilingual contract, absence of network APIs and external scripts, and response headers. It also runs the app's reporting logic against fictional programme and partner files, including decimals, zero, missing/partial returns and mismatched date bounds. The checks need Python and Node.js 22+, but no application dependencies.
 
 [deploy.sh](deploy.sh) validates and publishes only `index.html`, `landing.html`, `robots.txt`, and `_headers` to Cloudflare Pages. The [manual deployment workflow](.github/workflows/deploy.yml) updates the hosted site.
 
