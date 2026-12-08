@@ -665,7 +665,10 @@ function validateProgramme(p){
  str('id',p.id);str('title',p.title);str('me',p.me);
  if(!p.period||typeof p.period!=='object')e.push('period: required, must be {from,to,label}.');
  else{['from','to','label'].forEach(k=>str('period.'+k,p.period[k]));
-  if(p.period.from&&p.period.to&&p.period.from>p.period.to)e.push('period: "from" is later than "to".');}
+  for(const k of ['from','to'])if(p.period[k]&&!isPeriodDate(p.period[k]))
+   e.push('period.'+k+': must be a calendar date in YYYY-MM-DD form.');
+  if(isPeriodDate(p.period.from)&&isPeriodDate(p.period.to)&&p.period.from>p.period.to)
+   e.push('period: "from" is later than "to".');}
  if(typeof p.procurementThreshold!=='number'||!(p.procurementThreshold>=0))
   e.push('procurementThreshold: required, must be a number of euro at or above 0.');
  const codes=[];
@@ -971,8 +974,7 @@ function localChecksFor(s){
 }
 const STATUSES=['MET','NOT_MET','UNKNOWN','NOT_APPLICABLE'];
 function localCheck(p,sec,c,v){
- const n=x=>parseInt((x||'').toString().replace(/[^0-9]/g,''))||0;
- const txt=k=>(v[k]||'').toString().trim();
+ const txt=k=>String(v[k]??'').trim();
  /* An attestation is a person's word, not a computation. It says who it does
     not apply to, and otherwise carries what that partner declared. */
  if(c.attested){
@@ -980,15 +982,15 @@ function localCheck(p,sec,c,v){
   return STATUSES.indexOf(c.status)>=0?c.status:'UNKNOWN';
  }
  if(c.id==='required')return (sec.fields||[]).filter(f=>f.req&&!txt(f.l)).length?'NOT_MET':'MET';
- if(c.id==='ratio')return txt(c.num)&&txt(c.den)?'MET':'NOT_MET';
+ if(c.id==='ratio')return num(v[c.num])!==null&&num(v[c.den])!==null?'MET':'NOT_MET';
  if(c.id==='ratio_sane'){
-  if(!txt(c.num)||!txt(c.den))return 'UNKNOWN';
-  return n(v[c.num])<=n(v[c.den])?'MET':'NOT_MET';}
+  const n=num(v[c.num]),d=num(v[c.den]);
+  return n===null||d===null?'UNKNOWN':n<=d?'MET':'NOT_MET';}
  if(c.id==='reconciliation'){
-  const r=sec.reconcile,t=n(v[r.total]),parts=r.parts.map(l=>n(v[l]));
-  if(!t||parts.some(x=>!x))return 'UNKNOWN';
-  return Math.abs(t-parts.reduce((a,b)=>a+b,0))<=(r.tol||1)?'MET':'NOT_MET';}
- if(c.id==='floor'){const q=n(v[sec.floor.field]);return q?(q>=sec.floor.min?'MET':'NOT_MET'):'UNKNOWN';}
+  const r=sec.reconcile,t=num(v[r.total]),parts=r.parts.map(l=>num(v[l]));
+  if(t===null||parts.some(x=>x===null))return 'UNKNOWN';
+  return withinTolerance(t,parts.reduce((a,b)=>a+b,0),r.tol??1)?'MET':'NOT_MET';}
+ if(c.id==='floor'){const q=num(v[sec.floor.field]);return q===null?'UNKNOWN':q>=sec.floor.min?'MET':'NOT_MET';}
  if(c.id==='narrative'){const t=txt(sec.expect.field);return t&&t.length>=(sec.expect.minLen||50)?'MET':'NOT_MET';}
  return 'UNKNOWN';
 }
@@ -1052,8 +1054,9 @@ function validateReturn(r){
  if(r.schema!==RETURN_SCHEMA)e.push('schema: expected "'+RETURN_SCHEMA+'", found '+JSON.stringify(r.schema)+'.');
  const prog=r.programme||{};
  if(prog.id!==PROG.id)e.push('programme.id: this return was prepared for '+JSON.stringify(prog.id)+', and the loaded programme is '+JSON.stringify(PROG.id)+'.');
- if(!r.period||r.period.label!==PERIOD.label)
-  e.push('period.label: this return covers '+JSON.stringify(r.period&&r.period.label)+', and the open period is '+JSON.stringify(PERIOD.label)+'.');
+ for(const k of ['label','from','to']){
+  if(r.period?.[k]!==PERIOD[k])
+   e.push('period.'+k+': this return covers '+JSON.stringify(r.period?.[k])+', and the open period is '+JSON.stringify(PERIOD[k])+'.');}
  if(typeof r.partner!=='string'||PARTNERS.indexOf(r.partner)<0)
   e.push('partner: '+JSON.stringify(r.partner)+' is not a partner in this action.');
  else if(r.partner===ME)e.push('partner: this is your own return. Import the ones that came from the other partners.');
@@ -1149,7 +1152,26 @@ function esc(s){return (s+'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace
 function attr(s){return esc(s).replace(/'/g,'&#39;');}
 function eur(n){return '€'+n.toLocaleString('en-GB');}
 function fmt(n){return n.toLocaleString('en-GB');}
-function num(x){return parseInt((x||'').toString().replace(/[^0-9]/g,''))||0;}
+/* Indicator values are non-negative; missing/invalid is distinct from real 0.
+   Keep English grouped integers and allow decimal comma where unambiguous. */
+function num(x){
+ if(typeof x==='number')return Number.isFinite(x)&&x>=0?x:null;
+ if(typeof x!=='string')return null;
+ let s=x.trim().replace(/\s*%$/,'').replace(/[\u00a0\u202f]/g,' ');
+ if(/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s))s=s.replace(/,/g,'');
+ else if(/^\d{1,3}( \d{3})+([.,]\d+)?$/.test(s))s=s.replace(/ /g,'');
+ if(!/^\d+([.,]\d+)?$/.test(s))return null;
+ const n=Number(s.replace(',','.'));
+ return Number.isFinite(n)?n:null;
+}
+function withinTolerance(target,observed,tolerance){
+ return Number.isFinite(observed)&&Math.abs(target-observed)<=tolerance+Number.EPSILON*Math.max(target,observed);
+}
+function isPeriodDate(s){
+ if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
+ const time=new Date(s+'T00:00:00Z');
+ return Number.isFinite(time.getTime())&&time.toISOString().slice(0,10)===s;
+}
 function can(a){return S.persona!=='partner';}
 function roleName(){return S.persona==='partner'?'Riverbend (partner)':S.persona==='mel'?'MEL reviewer':'Consortium lead';}
 function toast(m){const t=document.getElementById('toast');t.innerHTML=localize('>'+m+'<').slice(1,-1);t.classList.remove('hidden');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.add('hidden'),3200);}
@@ -1249,6 +1271,11 @@ function renderQueue(){
    is what gets submitted and what an auditor reads. */
 let LANG=(localStorage.getItem('v4d_lang')||((navigator.language||'en').slice(0,2)==='ru'?'ru':'en'));
 const DICT={
+"partial":"частично","incomplete":"неполно",
+"Enter a valid non-negative number.":"Введите корректное неотрицательное число.",
+"Partial figures use received, usable returns only. Blank figures need usable partner returns or an identified source in the narrative.":"Частичные показатели используют только полученные пригодные данные. Для пустых показателей нужны данные партнёров или указанный в отчёте источник.",
+"no usable partner returns":"нет пригодных отчётов партнёров",
+"Resolve or document missing indicator values before encoding.":"Уточните или документируйте отсутствующие значения показателей перед кодированием.",
 "Partner boundary":"Граница партнёров",
 "Each partner checks its own evidence and sends the verdict. The documents behind the figures never leave the organisation that holds them.":"Каждый партнёр проверяет своё подтверждение сам и отправляет вердикт. Документы, стоящие за цифрами, не покидают организацию, которая их держит.",
 "Crossed the boundary":"Пересекло границу","Stayed at the partners":"Осталось у партнёров",
@@ -1792,21 +1819,23 @@ function validate(){
   const vals=SUB[s.ind]||{};
   s.fields.forEach(f=>{
    if(conflictOn(s.ind)&&f.l===CONFLICT.field){out.push({ind:s.ind,field:f.l,sev:'red',msg:'Unresolved source conflict.'});return;}
-   const v=(vals[f.l]||'').toString().trim();
+   const v=String(vals[f.l]??'').trim();
    if(f.req&&!v)out.push({ind:s.ind,field:f.l,sev:'red',msg:'Required by the donor form.'});
+   else if(v&&['number','percent'].includes(f.t)&&num(vals[f.l])===null)
+    out.push({ind:s.ind,field:f.l,sev:'red',msg:'Enter a valid non-negative number.'});
   });
   const nf=s.fields.find(f=>/numerator/i.test(f.l)), df=s.fields.find(f=>/denominator/i.test(f.l));
   if(nf&&df){const n=num(vals[nf.l]),d=num(vals[df.l]);
-   if(n&&d&&n>d)out.push({ind:s.ind,field:nf.l,sev:'red',msg:'Numerator is larger than the denominator.'});}
+   if(n!==null&&d!==null&&n>d)out.push({ind:s.ind,field:nf.l,sev:'red',msg:'Numerator is larger than the denominator.'});}
   /* Disaggregation that has to add up, an inclusion floor, and a narrative
      that has to say something. Each is declared by the section it polices, so
      a programme with different indicators gets the same three checks. */
   if(s.reconcile){const t=num(vals[s.reconcile.total]),parts=s.reconcile.parts.map(l=>num(vals[l]));
-   const sum=parts.reduce((a,b)=>a+b,0),tol=s.reconcile.tol||1;
-   if(t&&parts.every(x=>x)&&Math.abs(t-sum)>tol)
+   const sum=parts.reduce((a,b)=>a+b,0),tol=s.reconcile.tol??1;
+   if(t!==null&&parts.every(x=>x!==null)&&!withinTolerance(t,sum,tol))
     out.push({ind:s.ind,field:s.reconcile.parts[0],sev:'amber',msg:s.reconcile.parts.join(' + ')+' ('+fmt(sum)+') does not reconcile with the total ('+fmt(t)+').'});}
   if(s.floor){const p=num(vals[s.floor.field]);
-   if(p&&p<s.floor.min)out.push({ind:s.ind,field:s.floor.field,sev:'amber',msg:s.floor.msg||('Below the '+s.floor.min+'% floor in the results framework.')});}
+   if(p!==null&&p<s.floor.min)out.push({ind:s.ind,field:s.floor.field,sev:'amber',msg:s.floor.msg||('Below the '+s.floor.min+'% floor in the results framework.')});}
   if(s.expect){const t=(vals[s.expect.field]||'').toLowerCase(),w=s.expect.words||[];
    if(t&&t.length<(s.expect.minLen||50))out.push({ind:s.ind,field:s.expect.field,sev:'amber',msg:'Too short to be usable in the donor report.'});
    else if(t&&w.length&&!w.some(x=>t.includes(x)))out.push({ind:s.ind,field:s.expect.field,sev:'amber',msg:'Does not address '+s.expect.topic+'.'});}
@@ -2291,17 +2320,22 @@ function aggregate(code){
  const ind=INDICATORS.find(i=>i.code===code),a=ind&&ind.agg;
  if(!a||a.type==='none')return null;
  const all=partnerReturns();
- if(a.type==='sum')return{v:all.reduce((x,r)=>x+num((r[code]||{})[a.field]),0),unit:a.unit||''};
+ const coverage=reported=>({reported,expected:all.length,complete:reported===all.length});
+ if(a.type==='sum'){
+  const values=all.map(r=>num(r[code]?.[a.field])).filter(v=>v!==null);
+  const v=values.reduce((x,n)=>x+n,0);
+  return values.length&&Number.isFinite(v)?{v,unit:a.unit||'',...coverage(values.length)}:null;}
  if(a.type==='ratio'){
-  const n=all.reduce((x,r)=>x+num((r[code]||{})[a.num]),0),
-        d=all.reduce((x,r)=>x+num((r[code]||{})[a.den]),0);
-  return d?{v:Math.round(n/d*100),unit:a.unit||'%',n:n,d:d}:null;}
+  const pairs=all.map(r=>[num(r[code]?.[a.num]),num(r[code]?.[a.den])])
+   .filter(([n,d])=>n!==null&&d!==null&&n<=d);
+  const n=pairs.reduce((x,[v])=>x+v,0),d=pairs.reduce((x,[,v])=>x+v,0);
+  return d>0&&Number.isFinite(d)?{v:Math.round(n/d*100),unit:a.unit||'%',n,d,...coverage(pairs.length)}:null;}
  return null;
 }
 function aggNote(code){const i=INDICATORS.find(x=>x.code===code);return (i&&i.agg&&i.agg.note)||'';}
 function indicatorValue(code){
  const g=aggregate(code);
- if(g)return fmt(g.v)+(g.unit||'');
+ if(g&&(PROG.mode==='demo'||g.complete))return fmt(g.v)+(g.unit||'');
  /* Nothing in the returns adds up to this one. The demo has a figure ready;
     a real period says so instead of inventing one. */
  return IND_FALLBACK[code]||'—';
@@ -2311,17 +2345,18 @@ function indicatorValue(code){
    actually declared, valued from the returns that actually came in, and an
    empty cell where nothing did. */
 function liveReportBody(q1p,q1a){
+ const rows=INDICATORS.map(i=>[i,aggregate(i.code)]);
  return panel(`<div class="lbl">${esc(progLine())}</div>
    <h2 style="font-size:19px;margin:5px 0 14px">${esc(PROG.title)} — ${esc(PERIOD.label)}</h2>
    <div class="lbl">1. Results by indicator</div>
    <table style="margin-top:6px"><thead><tr><th>Code</th><th>Target</th><th>Actual</th><th>How it was built</th></tr></thead><tbody>
-   ${INDICATORS.map(i=>{const g=aggregate(i.code);
+   ${rows.map(([i,g])=>{
      return `<tr><td class="mono">${esc(i.code)}</td><td>${esc(i.target)}</td>
-      <td class="mono" style="font-weight:700">${g?esc(fmt(g.v)+(g.unit||'')):'—'}</td>
-      <td class="small">${g?(g.d!==undefined?'ratio of summed returns ('+fmt(g.n)+'/'+fmt(g.d)+')':'sum of partner returns'):esc(aggNote(i.code)||'not built from partner returns')}</td></tr>`;}).join('')}
+      <td class="mono" style="font-weight:700">${g?esc(fmt(g.v)+(g.unit||'')):'—'}${g&&!g.complete?' <span class="tag warn">partial</span>':''}</td>
+      <td class="small">${g?(g.d!==undefined?'ratio of summed returns ('+fmt(g.n)+'/'+fmt(g.d)+')':'sum of partner returns')+' · '+g.reported+'/'+g.expected+' partners':esc(aggNote(i.code)||(i.agg?.type&&i.agg.type!=='none'?'no usable partner returns':'not built from partner returns'))}</td></tr>`;}).join('')}
    </tbody></table>
-   ${INDICATORS.some(i=>!aggregate(i.code))?`<div class="small" style="margin-top:8px"><span class="tag warn">incomplete</span>
-     Indicators with no value are not calculated anywhere. Give them an aggregation in the programme file, or carry the figure in the narrative and say where it came from.</div>`:''}
+   ${rows.some(([,g])=>!g?.complete)?`<div class="small" style="margin-top:8px"><span class="tag warn">incomplete</span>
+     Partial figures use received, usable returns only. Blank figures need usable partner returns or an identified source in the narrative.</div>`:''}
    <div class="rule"></div>
    <div class="lbl">2. Narrative</div>
    ${NARRATIVE.sections.map(s=>`<div style="margin-top:9px"><b style="font-size:13px">${esc(s.t)}</b>
@@ -2340,6 +2375,7 @@ function setMapping(code,v){MAPPING[code]=v;logEvent('Indicator mapped',code+' �
 function exportResults(replace){
  if(replace&&document.querySelector('.modal-wrap'))document.querySelector('.modal-wrap').remove();
  const unmapped=Object.entries(MAPPING).filter(([k,v])=>!v).length;
+ const incomplete=PROG.mode!=='demo'&&INDICATORS.some(i=>!aggregate(i.code)?.complete);
  modal(`<b>Encode for the donor results system</b>
   <div class="small" style="margin:4px 0 11px">The donor accepts indicators only against its own core list, so every project indicator has to be mapped before the logframe can be encoded.
    The core list here is illustrative — the live product loads the donor’s current official one.</div>
@@ -2354,8 +2390,9 @@ function exportResults(replace){
   </tbody></table>
   <div style="margin-top:12px">${unmapped
    ?`<span class="tag bad">${unmapped} unmapped</span> <span class="small">The system rejects a submission with an unmapped indicator. Map them, or mark them as project-specific.</span>`
+   :incomplete?`<span class="tag warn">incomplete</span> <span class="small">Resolve or document missing indicator values before encoding.</span>`
    :`<span class="tag good">ready to encode</span> <span class="small">All indicators carry a core-list target and a value with its source.</span>`}</div>
-  <div style="margin-top:12px"><button class="btn" ${unmapped?'disabled':''} onclick="toast('Demo only — the live product writes the encoded logframe into the donor system and stores the confirmation.');closeModal(this.closest('.modal-wrap'))">Encode ${PERIOD.label}</button></div>`,'720px');
+  <div style="margin-top:12px"><button class="btn" ${unmapped||incomplete?'disabled':''} onclick="toast('Demo only — the live product writes the encoded logframe into the donor system and stores the confirmation.');closeModal(this.closest('.modal-wrap'))">Encode ${PERIOD.label}</button></div>`,'720px');
 }
 function exportInterim(){
  const t=costTotals();

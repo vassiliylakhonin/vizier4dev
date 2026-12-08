@@ -47,7 +47,8 @@ are actually computed keep working, and the parts that were staged go quiet.
 
 `me` is the partner whose desk you are sitting at, and must be one of
 `partners`. `procurementThreshold` is the euro figure above which a procurement
-needs a comparison of offers, from your own grant agreement.
+needs a comparison of offers, from your own grant agreement. Use calendar dates
+in `YYYY-MM-DD` form for the period start and end.
 
 `sources` is a map of id → document. The id is what a figure's trace points at,
 so keep ids stable across periods. A trace to a document this file does not
@@ -66,12 +67,22 @@ The donor decides how partner returns combine, so each indicator says it:
 
 | `agg.type` | What it does |
 |---|---|
-| `sum` | Adds `field` across every partner return. |
-| `ratio` | Sums `num` and `den` separately, then divides. Never the mean of the partners' own rates. |
+| `sum` | Adds usable `field` values across the partner returns. |
+| `ratio` | Uses usable numerator/denominator pairs only, sums `num` and `den` separately, then divides. Never the mean of the partners' own rates. |
 | `none` | Not built from returns. Give a `note` saying where the figure comes from; the cell stays empty until it does. |
 
 Omit `agg` and the indicator reports no consortium value. That is a visible
 "incomplete" flag on the consolidated report, not a silent zero.
+If no usable data arrives, the result stays blank. If some partners are still
+missing usable data for an indicator, the report labels the computed result
+partial and shows how many partners it represents. The donor encoding preview
+does not use a partial figure as a complete total. Enter `0` to report an actual
+zero, not to stand in for an unknown value.
+
+Indicator numbers are non-negative. Use JSON numbers or plain text such as
+`39.5` or `39,5`. The app also accepts grouped forms such as `1,240` and
+`1 240,5`; use a dot for an ambiguous decimal such as `39.500` to distinguish
+it from an English thousands group. A percent sign is optional.
 
 ## Template: the checks a section carries
 
@@ -207,7 +218,7 @@ words, so there is nothing for prose to soften on the way out.
 ### What the lead does with it
 
 A received return is checked before it is believed, and refused whole otherwise:
-the right programme id, the right period label, a partner this action has and
+the right programme id, the exact period label and start/end dates, a partner this action has and
 not yourself, indicators this framework defines, statuses in the four words, and
 a well-formed digest. The figures then feed consolidation like any other
 partner's, and the verdicts shown are the ones that partner made — the lead
