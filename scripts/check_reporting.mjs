@@ -104,3 +104,28 @@ test('expected programme and return accept; matching label cannot cover differen
     return validateProgramme(p).map(s=>s.split(':')[0]);
   })()`), ['period.from']);
 });
+
+test('programme import refuses duplicate partners and reports wrong container types', () => {
+  const run = app();
+  assert.deepEqual(run(`(() => {
+    const p=JSON.parse(fixture);
+    p.partners.push(p.partners[0]);
+    p.costs={};
+    p.coreIndicators={};
+    p.template.sections[0]=null;
+    return validateProgramme(p).map(x=>x.split(':')[0]);
+  })()`), ['partners[3]', 'costs', 'template.sections[0]', 'coreIndicators']);
+});
+
+test('return import refuses ambiguous figures and malformed check lists', () => {
+  const run = app();
+  assert.deepEqual(run(`(() => {
+    const r=JSON.parse(packet);
+    const sec=r.sections[0];
+    sec.checks={};
+    r.sections.push({...sec,figures:[]});
+    return validateReturn(r).map(x=>x.split(':')[0]);
+  })()`), ['sections[0].checks', 'sections['+JSON.parse(partnerReturn).sections.length+'].ind',
+    'sections['+JSON.parse(partnerReturn).sections.length+'].figures',
+    'sections['+JSON.parse(partnerReturn).sections.length+'].checks']);
+});
