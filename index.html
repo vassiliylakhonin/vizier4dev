@@ -683,8 +683,16 @@ function validateProgramme(p){
   if(!b||typeof b.h!=='string'||!b.h.trim()){e.push('budget['+ix+'].h: heading required.');return;}
   heads.push(b.h);
   ['b','q1p','q1a'].forEach(k=>{if(typeof b[k]!=='number')e.push('budget['+ix+'].'+k+': must be a number.');});});
- if(arr('partners',p.partners)&&typeof p.me==='string'&&p.partners.indexOf(p.me)<0)
-  e.push('me: "'+p.me+'" is not one of the partners listed.');
+ if(arr('partners',p.partners)){
+  const seen=new Set();
+  p.partners.forEach((name,ix)=>{
+   str('partners['+ix+']',name);
+   if(seen.has(name))e.push('partners['+ix+']: duplicate partner "'+name+'".');
+   seen.add(name);
+  });
+  if(typeof p.me==='string'&&!seen.has(p.me))
+   e.push('me: "'+p.me+'" is not one of the partners listed.');
+ }
  if(!Array.isArray(p.costs))e.push('costs: required, may be an empty array.');
  else p.costs.forEach((c,ix)=>{
   if(!c||typeof c.id!=='string')  {e.push('costs['+ix+'].id: required.');return;}
@@ -694,6 +702,9 @@ function validateProgramme(p){
  if(!p.template||!Array.isArray(p.template.sections)||!p.template.sections.length)
   e.push('template.sections: required, the partner return needs at least one section.');
  else p.template.sections.forEach((s,ix)=>{
+  if(!s||typeof s!=='object'||Array.isArray(s)){
+   e.push('template.sections['+ix+']: must be an object.');return;
+  }
   if(codes.length&&codes.indexOf(s.ind)<0)e.push('template.sections['+ix+'].ind: "'+s.ind+'" is not an indicator in this file.');
   if(!Array.isArray(s.fields)||!s.fields.length)e.push('template.sections['+ix+'].fields: at least one field required.');});
  if(!p.narrative||!Array.isArray(p.narrative.sections))e.push('narrative.sections: required, may be an empty array.');
@@ -724,7 +735,7 @@ function validateProgramme(p){
    }
   }
  }
- (p.costs||[]).forEach((c,ix)=>{
+ (Array.isArray(p.costs)?p.costs:[]).forEach((c,ix)=>{
   if(c&&c.local){
    if(typeof c.local.cur!=='string'||!c.local.cur.trim())e.push('costs['+ix+'].local.cur: currency code required.');
    ['amt','rate'].forEach(k=>{if(typeof c.local[k]!=='number')e.push('costs['+ix+'].local.'+k+': must be a number.');});
@@ -734,10 +745,11 @@ function validateProgramme(p){
   }
   if(c&&c.components!==undefined&&!Array.isArray(c.components))e.push('costs['+ix+'].components: must be an array.');
  });
- const core=(p.coreIndicators||[]).map(c=>c&&c.c);
+ if(p.coreIndicators!==undefined&&!Array.isArray(p.coreIndicators))e.push('coreIndicators: must be an array when present.');
+ const core=(Array.isArray(p.coreIndicators)?p.coreIndicators:[]).map(c=>c&&c.c);
  Object.keys(p.mapping||{}).forEach(k=>{
   if(codes.length&&codes.indexOf(k)<0)e.push('mapping: "'+k+'" is not an indicator in this file.');
-  const v=(p.mapping||{})[k];if(v&&core.indexOf(v)<0)e.push('mapping.'+k+': "'+v+'" is not a core indicator in this file.');});
+  const v=(p.mapping||{})[k];if(v&&(p.coreIndicators===undefined||Array.isArray(p.coreIndicators))&&core.indexOf(v)<0)e.push('mapping.'+k+': "'+v+'" is not a core indicator in this file.');});
  Object.keys(p.silo||{}).forEach(k=>{
   if(Array.isArray(p.partners)&&p.partners.indexOf(k)<0)e.push('silo: "'+k+'" is not one of the partners listed.');});
  return e;
@@ -1060,12 +1072,15 @@ function validateReturn(r){
  if(typeof r.partner!=='string'||PARTNERS.indexOf(r.partner)<0)
   e.push('partner: '+JSON.stringify(r.partner)+' is not a partner in this action.');
  else if(r.partner===ME)e.push('partner: this is your own return. Import the ones that came from the other partners.');
- const codes=INDICATORS.map(i=>i.code);
+ const codes=INDICATORS.map(i=>i.code),seen=new Set();
  if(!Array.isArray(r.sections)||!r.sections.length)e.push('sections: required, a return with no sections says nothing.');
  else r.sections.forEach((sec,ix)=>{
   if(codes.indexOf(sec&&sec.ind)<0){e.push('sections['+ix+'].ind: '+JSON.stringify(sec&&sec.ind)+' is not an indicator in this framework.');return;}
-  if(!sec.figures||typeof sec.figures!=='object')e.push('sections['+ix+'].figures: required.');
-  (sec.checks||[]).forEach((c,ci)=>{
+  if(seen.has(sec.ind))e.push('sections['+ix+'].ind: duplicate indicator "'+sec.ind+'".');
+  seen.add(sec.ind);
+  if(!sec.figures||typeof sec.figures!=='object'||Array.isArray(sec.figures))e.push('sections['+ix+'].figures: must be an object.');
+  if(sec.checks!==undefined&&!Array.isArray(sec.checks))e.push('sections['+ix+'].checks: must be an array when present.');
+  (Array.isArray(sec.checks)?sec.checks:[]).forEach((c,ci)=>{
    if(STATUSES.indexOf(c&&c.status)<0)e.push('sections['+ix+'].checks['+ci+'].status: '+JSON.stringify(c&&c.status)+' is not one of '+STATUSES.join(', ')+'.');});
   const d=sec.evidence&&sec.evidence.digest;
   if(typeof d!=='string'||!/^[0-9a-f]{16}$/.test(d))

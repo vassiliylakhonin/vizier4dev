@@ -46,7 +46,7 @@ are actually computed keep working, and the parts that were staged go quiet.
 ```
 
 `me` is the partner whose desk you are sitting at, and must be one of
-`partners`. `procurementThreshold` is the euro figure above which a procurement
+`partners`, which must not list the same partner twice. `procurementThreshold` is the euro figure above which a procurement
 needs a comparison of offers, from your own grant agreement. Use calendar dates
 in `YYYY-MM-DD` form for the period start and end.
 
@@ -219,7 +219,8 @@ words, so there is nothing for prose to soften on the way out.
 
 A received return is checked before it is believed, and refused whole otherwise:
 the right programme id, the exact period label and start/end dates, a partner this action has and
-not yourself, indicators this framework defines, statuses in the four words, and
+not yourself, unique indicators this framework defines, figure objects, check lists
+with statuses in the four words, and
 a well-formed digest. The figures then feed consolidation like any other
 partner's, and the verdicts shown are the ones that partner made — the lead
 never had the evidence to decide them and does not recompute them.
